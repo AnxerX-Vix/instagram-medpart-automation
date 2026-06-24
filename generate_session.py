@@ -7,9 +7,21 @@ def generate_session():
     print("       Instagram Session Generator (Playwright)   ")
     print("==================================================")
     
-    username = input("Masukkan nama akun Instagram (default: xenonthea): ").strip()
+    # Load default from daftar_akun.json if available
+    default_username = "xenonthea"
+    try:
+        import json
+        if os.path.exists("daftar_akun.json"):
+            with open("daftar_akun.json", "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if data and isinstance(data, list) and len(data) > 0:
+                    default_username = data[0].get("username", "xenonthea")
+    except Exception:
+        pass
+
+    username = input(f"Masukkan nama akun Instagram (default: {default_username}): ").strip()
     if not username:
-        username = "xenonthea"
+        username = default_username
         
     session_dir = "sessions"
     if not os.path.exists(session_dir):

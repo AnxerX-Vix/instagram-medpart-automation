@@ -23,15 +23,89 @@ def process_bot():
     print("        Instagram Media Partner Bot (Playwright)  ")
     print("==================================================")
     
-    # Load konfigurasi
+    # Load konfigurasi akun
     daftar_akun = load_json("daftar_akun.json")
-    targets = load_json("target_medpart.json")
-    
-    if not daftar_akun or not targets:
-        print("[ERROR] Konfigurasi daftar_akun.json atau target_medpart.json tidak valid. Keluar.", file=sys.stderr)
+    if not daftar_akun:
+        print("[ERROR] Konfigurasi daftar_akun.json tidak valid atau tidak ditemukan. Keluar.", file=sys.stderr)
         sys.exit(1)
+
+    print("\nPilih Mode Target:")
+    print("1. Gunakan daftar dari file target_medpart.json")
+    print("2. Masukkan target baru secara manual (interaktif)")
+    pilihan = input("Masukkan pilihan (1/2, default: 1): ").strip()
+
+    if pilihan == "2":
+        targets = []
+        while True:
+            nama_medpart = input("\nMasukkan nama Media Partner (atau ketik 'selesai' untuk mulai menjalankan): ").strip()
+            if not nama_medpart or nama_medpart.lower() == 'selesai':
+                if not targets:
+                    print("[INFO] Tidak ada target yang dimasukkan. Keluar.", file=sys.stderr)
+                    sys.exit(0)
+                break
+            
+            instagram_targets = []
+            while True:
+                target_username = input(f" -> Masukkan username Instagram target untuk [{nama_medpart}] (tanpa @): ").strip()
+                if not target_username:
+                    print(" -> Username tidak boleh kosong.")
+                    continue
+                
+                like_count_input = input(f" -> Jumlah postingan teratas @{target_username} yang ingin di-like (default: 0): ").strip()
+                try:
+                    like_count = int(like_count_input) if like_count_input else 0
+                except ValueError:
+                    like_count = 0
+                
+                instagram_targets.append({
+                    "username": target_username,
+                    "like_count": like_count
+                })
+                
+                tambah_akun = input(f" -> Apakah ada akun Instagram lain untuk [{nama_medpart}]? (y/n, default: n): ").strip().lower()
+                if tambah_akun != 'y':
+                    break
+            
+            targets.append({
+                "nama_medpart": nama_medpart,
+                "instagram_targets": instagram_targets
+            })
+            
+            tambah_medpart = input("\nApakah ingin menambah Media Partner lain? (y/n, default: y): ").strip().lower()
+            if tambah_medpart == 'n':
+                break
         
+        # Opsi untuk menyimpan ke file json
+        simpan = input("\nApakah Anda ingin menyimpan daftar target ini ke target_medpart.json untuk penggunaan berikutnya? (y/n, default: n): ").strip().lower()
+        if simpan == 'y':
+            try:
+                with open("target_medpart.json", "w", encoding="utf-8") as f:
+                    json.dump(targets, f, indent=2, ensure_ascii=False)
+                print("[SUKSES] Target disimpan ke target_medpart.json.")
+            except Exception as e:
+                print(f"[ERROR] Gagal menyimpan target: {e}", file=sys.stderr)
+    else:
+        targets = load_json("target_medpart.json")
+        if not targets:
+            print("[ERROR] Konfigurasi target_medpart.json tidak valid atau tidak ditemukan. Keluar.", file=sys.stderr)
+            sys.exit(1)
+
     print(f"[INFO] Berhasil memuat {len(daftar_akun)} akun dan {len(targets)} target medpart.")
+
+    print("\n--- PENGATURAN EKSEKUSI BOT ---")
+    enable_ss_input = input("Apakah ingin mengambil dan menyimpan screenshot bukti? (y/n, default: y): ").strip().lower()
+    enable_ss = enable_ss_input != 'n'
+
+    delay_input = input("Masukkan rentang delay acak setelah klik dalam detik (contoh: 10-30, atau 0 untuk tanpa delay, default: 10-30): ").strip()
+    if delay_input == "0":
+        min_delay, max_delay = 0, 0
+    elif "-" in delay_input:
+        try:
+            min_delay, max_delay = map(int, delay_input.split("-"))
+        except ValueError:
+            min_delay, max_delay = 10, 30
+    else:
+        min_delay, max_delay = 10, 30
     
     for akun in daftar_akun:
         username = akun.get("username")
@@ -50,9 +124,9 @@ def process_bot():
         # Jalankan browser dengan session state
         try:
             with sync_playwright() as p:
-                print(f"[INFO] Membuka browser Google Chrome asli dengan sesi {username}...")
+                print(f"[INFO] Membuka browser Helium dengan sesi {username}...")
                 browser = p.chromium.launch(
-                    channel="chrome",
+                    executable_path=r"C:\Users\DELL\AppData\Local\imput\Helium\Application\chrome.exe",
                     headless=False
                 )
                 
@@ -75,7 +149,7 @@ def process_bot():
                     
                     # Manajemen Folder Bukti Terstruktur
                     # Bukti instagram/{username}/{nama_medpart}/
-                    medpart_dir = os.path.join("Bukti instagram", username, nama_medpart)
+                    medpart_dir = os.path.join(r"C:\Users\DELL\Downloads\Kuliah\The ACE\medpart", nama_medpart)
                     if not os.path.exists(medpart_dir):
                         os.makedirs(medpart_dir)
                         print(f"[{nama_medpart}] Membuat subfolder bukti: {medpart_dir}/")
@@ -100,7 +174,7 @@ def process_bot():
                         
                         try:
                             page.goto(target_url, wait_until="domcontentloaded")
-                            page.wait_for_timeout(4000) # Tunggu halaman stabil
+                            page.wait_for_timeout(6000) # Tunggu halaman stabil
                         except Exception as e:
                             print(f"[{nama_medpart}] Gagal memuat profil @{target_username}: {e}. Melanjutkan ke target berikutnya.")
                             continue
@@ -133,20 +207,26 @@ def process_bot():
                         
                         if already_following:
                             print(f"[{nama_medpart}] Akun sudah ter-follow sebelumnya. Melewatkan klik dan mengambil screenshot bukti...")
-                            page.screenshot(path=screenshot_follow_path)
-                            print(f"[{nama_medpart}] Bukti disimpan ke: {screenshot_follow_path}")
+                            if enable_ss:
+                                page.screenshot(path=screenshot_follow_path)
+                                print(f"[{nama_medpart}] Bukti disimpan ke: {screenshot_follow_path}")
                         elif follow_btn:
                             print(f"[{nama_medpart}] Menemukan tombol Follow untuk @{target_username}. Mengklik...")
                             follow_btn.click()
                             
-                            # Jeda acak 10-30 detik setelah aksi klik
-                            delay = random.randint(10, 30)
-                            print(f"[{nama_medpart}] Menunggu delay acak selama {delay} detik...")
-                            time.sleep(delay)
+                            # Jeda statis agar UI terupdate sebelum screenshot
+                            page.wait_for_timeout(3000 if enable_ss else 500)
                             
                             # Ambil screenshot bukti
-                            page.screenshot(path=screenshot_follow_path)
-                            print(f"[{nama_medpart}] Bukti follow disimpan ke: {screenshot_follow_path}")
+                            if enable_ss:
+                                page.screenshot(path=screenshot_follow_path)
+                                print(f"[{nama_medpart}] Bukti follow disimpan ke: {screenshot_follow_path}")
+                            
+                            # Jeda acak setelah aksi klik untuk anti-spam
+                            if max_delay > 0:
+                                delay = random.randint(min_delay, max_delay)
+                                print(f"[{nama_medpart}] Menunggu delay acak selama {delay} detik...")
+                                page.wait_for_timeout(delay * 1000)
                         else:
                             # Jika tidak terdeteksi langsung, lakukan pencarian tombol alternatif
                             # Ini mencakup skenario tombol dinamis lain yang mungkin terlewat
@@ -168,8 +248,9 @@ def process_bot():
                             else:
                                 print(f"[{nama_medpart}] Tombol Follow tidak terdeteksi (kemungkinan private atau kendala pemuatan). Mengambil screenshot bukti...")
                                 
-                            page.screenshot(path=screenshot_follow_path)
-                            print(f"[{nama_medpart}] Bukti disimpan ke: {screenshot_follow_path}")
+                            if enable_ss:
+                                page.screenshot(path=screenshot_follow_path)
+                                print(f"[{nama_medpart}] Bukti disimpan ke: {screenshot_follow_path}")
                             
                         # --- PROSES LIKE ---
                         if like_count > 0:
@@ -243,24 +324,28 @@ def process_bot():
                                         
                                         if already_liked:
                                             print(f"[{nama_medpart}] Postingan ke-{i+1} sudah disukai sebelumnya. Lewati klik.")
-                                            page.screenshot(path=screenshot_like_path)
-                                            print(f"[{nama_medpart}] Bukti disukai disimpan ke: {screenshot_like_path}")
+                                            if enable_ss:
+                                                page.screenshot(path=screenshot_like_path)
+                                                print(f"[{nama_medpart}] Bukti disukai disimpan ke: {screenshot_like_path}")
                                         elif like_btn:
                                             print(f"[{nama_medpart}] Menyukai postingan ke-{i+1}...")
                                             like_btn.click()
                                             
-                                            # Delay statis wajib 2.5 detik agar animasi hati merah muncul sepenuhnya sebelum screenshot
-                                            page.wait_for_timeout(2500)
-                                            page.screenshot(path=screenshot_like_path)
-                                            print(f"[{nama_medpart}] Bukti like disimpan ke: {screenshot_like_path}")
+                                            # Delay statis agar animasi hati merah muncul sepenuhnya sebelum screenshot
+                                            page.wait_for_timeout(4000 if enable_ss else 500)
+                                            if enable_ss:
+                                                page.screenshot(path=screenshot_like_path)
+                                                print(f"[{nama_medpart}] Bukti like disimpan ke: {screenshot_like_path}")
                                             
-                                            # Delay acak 10-30 detik setelah klik Like untuk anti-spam
-                                            delay = random.randint(10, 30)
-                                            print(f"[{nama_medpart}] Menunggu delay acak selama {delay} detik...")
-                                            time.sleep(delay)
+                                            # Jeda acak setelah klik Like untuk anti-spam
+                                            if max_delay > 0:
+                                                delay = random.randint(min_delay, max_delay)
+                                                print(f"[{nama_medpart}] Menunggu delay acak selama {delay} detik...")
+                                                page.wait_for_timeout(delay * 1000)
                                         else:
-                                            print(f"[{nama_medpart}] Tombol Like tidak ditemukan pada postingan ke-{i+1}. Mengambil screenshot...")
-                                            page.screenshot(path=screenshot_like_path)
+                                            print(f"[{nama_medpart}] Tombol Like tidak ditemukan pada postingan ke-{i+1}.")
+                                            if enable_ss:
+                                                page.screenshot(path=screenshot_like_path)
                                             
                                         # Beralih ke postingan berikutnya jika belum mencapai target like terakhir
                                         if i < like_count - 1:
@@ -360,23 +445,27 @@ def process_bot():
                                         
                                         if already_liked:
                                             print(f"[{nama_medpart}] Postingan ke-{idx_fallback+1} sudah disukai. Lewati klik.")
-                                            page.screenshot(path=screenshot_like_path)
+                                            if enable_ss:
+                                                page.screenshot(path=screenshot_like_path)
                                         elif like_btn:
                                             print(f"[{nama_medpart}] Menyukai postingan ke-{idx_fallback+1}...")
                                             like_btn.click()
                                             
-                                            # Delay statis wajib 2.5 detik
-                                            page.wait_for_timeout(2500)
-                                            page.screenshot(path=screenshot_like_path)
-                                            print(f"[{nama_medpart}] Bukti like disimpan ke: {screenshot_like_path}")
+                                            # Delay statis wajib 4 detik
+                                            page.wait_for_timeout(4000 if enable_ss else 500)
+                                            if enable_ss:
+                                                page.screenshot(path=screenshot_like_path)
+                                                print(f"[{nama_medpart}] Bukti like disimpan ke: {screenshot_like_path}")
                                             
-                                            # Delay acak 10-30 detik
-                                            delay = random.randint(10, 30)
-                                            print(f"[{nama_medpart}] Menunggu delay acak selama {delay} detik...")
-                                            time.sleep(delay)
+                                            # Delay acak
+                                            if max_delay > 0:
+                                                delay = random.randint(min_delay, max_delay)
+                                                print(f"[{nama_medpart}] Menunggu delay acak selama {delay} detik...")
+                                                page.wait_for_timeout(delay * 1000)
                                         else:
                                             print(f"[{nama_medpart}] Tombol like tidak ditemukan.")
-                                            page.screenshot(path=screenshot_like_path)
+                                            if enable_ss:
+                                                page.screenshot(path=screenshot_like_path)
                 
                 # Tutup browser untuk akun ini
                 browser.close()
