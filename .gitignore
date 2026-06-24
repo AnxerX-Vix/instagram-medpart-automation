@@ -1,0 +1,13 @@
+# Mengabaikan folder session yang berisi cookies login asli
+sessions/
+
+# Mengabaikan folder hasil screenshot bukti agar tidak menuh-menuhin repository
+"Bukti instagram"/
+bukti_*/
+
+# Mengabaikan daftar akun pribadi milikmu
+daftar_akun.json
+
+# Mengabaikan file sampah python
+__pycache__/
+*.pyc
